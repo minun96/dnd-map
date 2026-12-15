@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arcipelago Spezzato</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<style>
+  /* Nota: gli stili dentro mappa.svg valgono per tutta la pagina (.nome, .titolo, .cartiglio...),
+     quindi qui tutte le classi hanno il prefisso "cw-". */
+  :root {
+    --carta: #f4ead0;
+    --carta-scura: #e6d6ac;
+    --inchiostro: #3b2a1a;
+    --bordo: #5e4c33;
+    --rosso: #9a2e1f;
+    --serif: 'IM Fell English', 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif;
+  }
+  html, body { margin: 0; height: 100%; background: #2b2318; }
+  #carta { position: fixed; inset: 0; background: #2b2318; font-family: var(--serif); }
+
+  .cw-avviso {
+    position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; z-index: 2000;
+    color: var(--carta); font: 18px/1.5 var(--serif); text-align: center;
+  }
+
+  /* Segnaposti: le stesse icone della mappa, rese cliccabili */
+  .cw-segnaposto { background: none; border: 0; }
+  .cw-segnaposto svg {
+    position: absolute; overflow: visible; cursor: pointer;
+    filter: drop-shadow(0 1px 1.5px rgba(30, 20, 10, .45));
+    transition: transform .15s ease;
+  }
+  .cw-segnaposto:hover svg, .cw-segnaposto.cw-attivo svg { transform: scale(1.2); }
+
+  /* Cartigli cliccabili */
+  .cw-cliccabile, .cw-cliccabile * { pointer-events: auto !important; cursor: pointer; }
+  .cw-cliccabile:hover .cartiglio { fill: #fbf3dc; }
+
+  /* Etichetta al passaggio del mouse */
+  .leaflet-tooltip.cw-etichetta {
+    background: var(--carta); color: var(--inchiostro); border: 1px solid var(--bordo);
+    border-radius: 3px; box-shadow: 0 1px 4px rgba(0,0,0,.35);
+    font: italic 15px var(--serif); padding: 2px 8px;
+  }
+  .leaflet-tooltip-top.cw-etichetta::before { border-top-color: var(--bordo); }
+
+  /* Scheda */
+  .leaflet-popup-content-wrapper {
+    background: var(--carta); color: var(--inchiostro);
+    border: 1px solid var(--bordo); border-radius: 4px;
+    box-shadow: 0 4px 18px rgba(20, 12, 4, .5);
+  }
+  .leaflet-popup-tip { background: var(--carta); border: 1px solid var(--bordo); }
+  .leaflet-popup-content { margin: 14px 16px; font: 16px/1.5 var(--serif); }
+  .leaflet-container a.leaflet-popup-close-button { color: var(--bordo); font-size: 22px; width: 28px; height: 28px; }
+  .cw-scheda img {
+    display: block; width: 100%; height: auto; margin: 0 0 10px;
+    border: 1px solid var(--bordo); border-radius: 2px;
+  }
+  .cw-scheda h2 { margin: 0; font: italic 24px/1.2 var(--serif); padding-right: 14px; }
+  .cw-scheda .cw-sotto { margin: 2px 0 0; font-style: italic; color: var(--bordo); }
+  .cw-scheda .cw-testo { margin-top: 8px; border-top: 1px solid var(--carta-scura); padding-top: 6px; }
+  .cw-scheda .cw-testo p { margin: 6px 0; }
+  .cw-scheda .cw-testo ul { margin: 6px 0; padding-left: 20px; }
+  .cw-scheda .cw-vuota { color: var(--bordo); font-style: italic; }
+
+  /* Pulsanti zoom ed elenco dei luoghi */
+  .leaflet-bar a { background: var(--carta); color: var(--inchiostro); border-color: var(--bordo); }
+  .leaflet-bar a:hover { background: var(--carta-scura); }
+  .cw-elenco { background: var(--carta); border: 1px solid var(--bordo); border-radius: 4px;
+               box-shadow: 0 1px 5px rgba(0,0,0,.4); font-family: var(--serif); color: var(--inchiostro); }
+  .cw-elenco > button { all: unset; display: block; padding: 6px 12px; cursor: pointer; font-style: italic; font-size: 16px; }
+  .cw-elenco ol { list-style: none; margin: 0; padding: 4px 0; max-height: 60vh; overflow-y: auto;
+                  border-top: 1px solid var(--carta-scura); }
+  .cw-elenco li a { display: block; padding: 4px 14px; color: inherit; text-decoration: none; font-size: 15px; }
+  .cw-elenco li a:hover { background: var(--carta-scura); }
+  .cw-elenco:not(.cw-aperto) ol { display: none; }
+</style>
+</head>
+<body>
+<div id="carta"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="luoghi.js"></script>
+<script>
+  // ---------------------------------------------------------------------------
+  //  Mappa: mappa.svg (2000 × 1400). Un'unità della mappa = un'unità del foglio SVG.
+  // ---------------------------------------------------------------------------
+  const W = 2000, H = 1400;
+  const limiti = L.latLngBounds([[-H, 0], [0, W]]);
+  const daFoglio = (p) => L.latLng(-p.y, p.x);       // punto del foglio SVG → coordinate mappa
+
+  // Lato dei segnaposti sullo schermo: crescono con lo zoom come il disegno,
+  // ma restano tra questi due valori (abbastanza grandi da toccarli, mai enormi).
+  const LATO_MIN = 22, LATO_MAX = 56;
+
+  const map = L.map("carta", {
+    crs: L.CRS.Simple,
+    minZoom: -3,                 // poi ristretto in base allo schermo
+    maxZoom: 4,                  // 16× il foglio: oltre non serve
+    zoomSnap: 0.25,
+    zoomDelta: 0.5,
+    wheelPxPerZoomLevel: 120,
+    maxBounds: limiti.pad(0.1),
+    maxBoundsViscosity: 0.9,
+    attributionControl: false,
+  });
+  map.fitBounds(limiti);
+  const aggiornaZoomMinimo = () => map.setMinZoom(map.getBoundsZoom(limiti) - 0.25);
+  aggiornaZoomMinimo();
+  map.on("resize", aggiornaZoomMinimo);
+
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const leggibile = (k) => k.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
+
+  function avviso(html) {
+    const d = document.createElement("div");
+    d.className = "cw-avviso";
+    d.innerHTML = `<div>${html}</div>`;
+    document.body.appendChild(d);
+  }
+
+  // Matrice che porta dalle coordinate di un elemento (compreso il suo transform) al foglio
+  function matriceAlFoglio(el, svg) {
+    const catena = [];
+    for (let n = el; n && n !== svg; n = n.parentNode) catena.unshift(n);
+    let m = new DOMMatrix();
+    for (const n of catena) {
+      const t = n.transform && n.transform.baseVal.consolidate();
+      if (t) m = m.multiply(DOMMatrix.fromMatrix(t.matrix));
+    }
+    return m;
+  }
+
+  // ---------------------------------------------------------------------------
+  avvia();
+
+  async function avvia() {
+    let testo;
+    try {
+      const r = await fetch("mappa.svg");
+      if (!r.ok) throw new Error(r.status);
+      testo = await r.text();
+    } catch (err) {
+      avviso("Non riesco a caricare <b>mappa.svg</b>.<br>" +
+             "Se hai aperto il file con un doppio clic, usa invece <b>anteprima.cmd</b>:<br>" +
+             "i browser non permettono a una pagina aperta dal disco di leggere altri file.");
+      return;
+    }
+    const svg = new DOMParser().parseFromString(testo, "image/svg+xml").documentElement;
+    if (svg.nodeName !== "svg") { avviso("mappa.svg non è un SVG valido."); return; }
+    svg.removeAttribute("width");
+    svg.removeAttribute("height");
+    L.svgOverlay(svg, limiti).addTo(map);
+
+    const luoghi = costruisciLuoghi(svg);
+    aggiungiElenco(luoghi);
+
+    const daHash = () => vaiA(luoghi, decodeURIComponent(location.hash.slice(1)));
+    window.addEventListener("hashchange", daHash);
+    if (location.hash) daHash();
+  }
+
+  // ---------------------------------------------------------------------------
+  //  Luoghi: icone del livello "luoghi" + cartigli "nome-..." + testi di luoghi.js
+  // ---------------------------------------------------------------------------
+  function costruisciLuoghi(svg) {
+    // 1) Cartigli: nome, sottotitolo e punto d'aggancio della scheda (centro del bordo superiore)
+    const cartigli = {};
+    for (const g of svg.querySelectorAll('g[id^="nome-"]')) {
+      const testi = g.querySelectorAll("text");
+      const bb = g.getBBox();
+      cartigli[g.id.slice(5)] = {
+        el: g,
+        nome: testi[0]?.textContent.trim(),
+        sotto: testi[1]?.textContent.trim().replace(/^\((.*)\)$/, "$1"),
+        aggancio: new DOMPoint(bb.x + bb.width / 2, bb.y).matrixTransform(matriceAlFoglio(g, svg)),
+      };
+    }
+
+    // 2) Icone: posizione, ingombro e simbolo; l'originale disegnato viene nascosto
+    const icone = {};
+    for (const u of svg.querySelectorAll('#luoghi use[id^="icona-"]')) {
+      const x = +u.getAttribute("x") || 0, y = +u.getAttribute("y") || 0;
+      const m = matriceAlFoglio(u, svg);
+      const scala = Math.hypot(m.a, m.b);
+      const bb = u.getBBox();                                    // comprende x e y
+      const pad = 1.5;
+      const box = { x: bb.x - x - pad, y: bb.y - y - pad, w: bb.width + 2 * pad, h: bb.height + 2 * pad };
+      icone[u.id.slice(6)] = {
+        punto: new DOMPoint(x, y).matrixTransform(m),
+        simbolo: u.href.baseVal,
+        box,                                                      // in unità del simbolo
+        boxFoglio: { x: box.x * scala, y: box.y * scala, w: box.w * scala, h: box.h * scala },
+      };
+      u.style.display = "none";
+    }
+
+    // 3) Unione con i testi di luoghi.js
+    const chiavi = new Set([...Object.keys(icone), ...Object.keys(LUOGHI)]);
+    const luoghi = {};
+    const segnaposti = [];
+
+    for (const k of chiavi) {
+      const dati = LUOGHI[k] || {};
+      const c = cartigli[k], ic = icone[k];
+      const punto = ic ? ic.punto : c?.aggancio;
+      if (!punto) { console.warn(`luoghi.js: "${k}" non ha né icona né cartiglio sulla mappa`); continue; }
+
+      const l = {
+        chiave: k,
+        nome: dati.nome || c?.nome || leggibile(k),
+        sottotitolo: dati.sottotitolo ?? c?.sotto,
+        immagine: dati.immagine,
+        descrizione: dati.descrizione,
+        latlng: daFoglio(punto),
+      };
+      const opzioniScheda = {
+        chiave: k,
+        maxWidth: Math.min(340, window.innerWidth - 70),
+        minWidth: Math.min(220, window.innerWidth - 70),
+        maxHeight: Math.round(window.innerHeight * 0.7),
+        autoPanPadding: [20, 20],
+      };
+
+      if (ic) {
+        const b = ic.box;
+        const marker = L.marker(l.latlng, {
+          icon: L.divIcon({
+            className: "cw-segnaposto",
+            iconSize: [0, 0],
+            html: `<svg viewBox="${b.x} ${b.y} ${b.w} ${b.h}">` +
+                  `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="transparent"/>` +
+                  `<use href="${ic.simbolo}"/></svg>`,
+          }),
+          title: l.nome,
+          riseOnHover: true,
+        })
+          .bindTooltip(esc(l.nome), { direction: "top", className: "cw-etichetta" })
+          .bindPopup(scheda(l), opzioniScheda)
+          .addTo(map);
+        marker.on("popupopen", () => { marker.closeTooltip(); marker.getElement()?.classList.add("cw-attivo"); });
+        marker.on("popupclose", () => marker.getElement()?.classList.remove("cw-attivo"));
+        segnaposti.push({ marker, box: ic.boxFoglio, el: marker.getElement().querySelector("svg") });
+        l.apri = () => marker.openPopup();
+      } else {
+        const popup = L.popup(opzioniScheda).setLatLng(l.latlng).setContent(scheda(l));
+        l.apri = () => popup.openOn(map);
+      }
+
+      // il cartiglio con lo stesso nome apre la stessa scheda
+      if (c) {
+        c.el.classList.add("cw-cliccabile");
+        c.el.addEventListener("click", (ev) => {
+          if (map.dragging.moved()) return;                      // era un trascinamento
+          ev.stopPropagation();
+          l.apri();
+        });
+      }
+      luoghi[k] = l;
+    }
+
+    // Dimensione dei segnaposti in base allo zoom
+    function dimensiona() {
+      const f = 2 ** map.getZoom();
+      for (const s of segnaposti) {
+        const lato = Math.max(s.box.w, s.box.h);
+        const k = Math.min(Math.max(f, LATO_MIN / lato), LATO_MAX / lato);
+        Object.assign(s.el.style, {
+          left: s.box.x * k + "px", top: s.box.y * k + "px",
+          width: s.box.w * k + "px", height: s.box.h * k + "px",
+          transformOrigin: `${-s.box.x * k}px ${-s.box.y * k}px`,
+        });
+        const alto = Math.round(s.box.y * k);                    // bordo superiore dell'icona
+        s.marker.getPopup().options.offset = L.point(0, alto + 7);
+        s.marker.getTooltip().options.offset = L.point(0, alto);
+        if (s.marker.isPopupOpen()) s.marker.getPopup().update();
+      }
+    }
+    dimensiona();
+    map.on("zoom", dimensiona);
+
+    return luoghi;
+  }
+
+  // ---------------------------------------------------------------------------
+  //  Scheda
+  // ---------------------------------------------------------------------------
+  function scheda(l) {
+    const testo = (l.descrizione || "").trim();
+    return `
+      <article class="cw-scheda">
+        ${l.immagine ? `<img src="${esc(l.immagine)}" alt="${esc(l.nome)}">` : ""}
+        <h2>${esc(l.nome)}</h2>
+        ${l.sottotitolo ? `<p class="cw-sotto">${esc(l.sottotitolo)}</p>` : ""}
+        <div class="cw-testo">${testo || '<p class="cw-vuota">Descrizione da scrivere.</p>'}</div>
+      </article>`;
+  }
+
+  // Link diretto (#chiave) e immagini che arrivano dopo l'apertura
+  map.on("popupopen", (e) => {
+    const k = e.popup.options.chiave;
+    if (k) history.replaceState(null, "", "#" + k);
+    e.popup.getElement().querySelectorAll("img").forEach((img) => {
+      if (!img.complete) img.addEventListener("load", () => e.popup.update(), { once: true });
+    });
+  });
+  // il font IM Fell arriva dopo: quando è pronto, la scheda aperta si ridimensiona e rientra nello schermo
+  document.fonts?.addEventListener("loadingdone", () => {
+    map.eachLayer((ly) => { if (ly instanceof L.Popup && map.hasLayer(ly)) ly.update(); });
+  });
+  map.on("popupclose", (e) => {
+    const k = e.popup.options.chiave;
+    if (k && location.hash === "#" + k) history.replaceState(null, "", location.pathname + location.search);
+  });
+
+  function vaiA(luoghi, k) {
+    const l = luoghi[k];
+    if (!l) return;
+    map.closePopup();
+    map.once("moveend", () => l.apri());
+    map.flyTo(l.latlng, Math.max(map.getZoom(), 0.5), { duration: 0.7 });
+  }
+
+  // ---------------------------------------------------------------------------
+  //  Elenco dei luoghi (in alto a destra)
+  // ---------------------------------------------------------------------------
+  function aggiungiElenco(luoghi) {
+    const Elenco = L.Control.extend({
+      options: { position: "topright" },
+      onAdd() {
+        const box = L.DomUtil.create("div", "cw-elenco");
+        const ordinati = Object.values(luoghi).sort((a, b) => a.nome.localeCompare(b.nome, "it"));
+        box.innerHTML = `<button type="button">Luoghi ▾</button><ol>${
+          ordinati.map((l) => `<li><a href="#${esc(l.chiave)}" data-k="${esc(l.chiave)}">${esc(l.nome)}</a></li>`).join("")
+        }</ol>`;
+        const btn = box.querySelector("button");
+        btn.addEventListener("click", () => {
+          box.classList.toggle("cw-aperto");
+          btn.textContent = box.classList.contains("cw-aperto") ? "Luoghi ▴" : "Luoghi ▾";
+        });
+        box.querySelectorAll("a").forEach((a) => a.addEventListener("click", (ev) => {
+          ev.preventDefault();
+          vaiA(luoghi, a.dataset.k);
+          if (window.innerWidth < 600) btn.click();               // su telefono richiude l'elenco
+        }));
+        L.DomEvent.disableClickPropagation(box);
+        L.DomEvent.disableScrollPropagation(box);
+        return box;
+      },
+    });
+    new Elenco().addTo(map);
+  }
+</script>
+</body>
+</html>
