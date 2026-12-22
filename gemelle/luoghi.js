@@ -19,7 +19,7 @@ const LUOGHI = {
       <p>Pagava l'affitto, non disturbava nessuno e insegnava ai bambini i nomi degli uccelli. Poi, un giorno, nessuno lo ha più visto.</p>
     `,
   },
-  "istmo": { descrizione: `<p>Un piccolo arco di sabbia che porta all'altra isola. Si attraversa solo con la bassa marea.</p>` },
+  "istmo": { immagine: "../img/gemelle.jpg", descrizione: `<p>Un piccolo arco di sabbia che porta all'altra isola. Si attraversa solo con la bassa marea.</p>` },
   "piana-dei-geyser": {
     descrizione: `
       <p>Fino a poco tempo fa qui c'erano erba e alberi, e i Valaci avevano cominciato a trasferirsi su quest'isola. Poi, di recente, la terra <b>si è aperta</b>.</p>

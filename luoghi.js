@@ -66,7 +66,7 @@ const LUOGHI = {
   },
   // Nessuna icona: si apre cliccando il cartiglio. Porta alla mappa delle due isole
   "gemelle": {
-    descrizione: `<p>Due isole vicine, <b>la Quieta</b> e <b>l'Inquieta</b>, a un giorno di navigazione oltre il Brugo.</p><p><a href="gemelle/index.html">Apri la mappa delle Gemelle</a></p>`,
+    immagine: "img/gemelle.jpg",    descrizione: `<p>Due isole vicine, <b>la Quieta</b> e <b>l'Inquieta</b>, a un giorno di navigazione oltre il Brugo.</p><p><a href="gemelle/index.html">Apri la mappa delle Gemelle</a></p>`,
   },
   // Nessuna icona: si apre cliccando il cartiglio sulla mappa (o dall'elenco)
   "terre-impero": {
