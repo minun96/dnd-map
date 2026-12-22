@@ -60,6 +60,10 @@ const LUOGHI = {
       </ul>
     `,
   },
+  // Nessuna icona: si apre cliccando il cartiglio. Porta alla mappa delle due isole
+  "gemelle": {
+    descrizione: `<p>Due isole vicine, a un giorno di navigazione oltre il Brugo.</p><p><a href="gemelle/index.html">Apri la mappa delle Gemelle</a></p>`,
+  },
   // Nessuna icona: si apre cliccando il cartiglio sulla mappa (o dall'elenco)
   "terre-impero": {
     descrizione: ``,

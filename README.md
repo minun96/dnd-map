@@ -10,6 +10,7 @@ Mappa vettoriale navigabile (zoom fino a 16×, sempre nitida) con luoghi cliccab
 | `luoghi.js` | **I testi delle schede**: descrizione, immagine, eventuale nome alternativo. |
 | `index.html` | La pagina. Di solito non serve toccarla. |
 | `img/` | Immagini delle località mostrate nelle schede. |
+| `gemelle/` | La mappa delle Gemelle: stessi file (`mappa.svg`, `luoghi.js`, `index.html`) e stesse regole. Il pulsante della marea mostra e nasconde l'istmo. |
 | `anteprima.cmd` | Doppio clic: apre la mappa nel browser dal tuo PC (vedi sotto). Solo locale, escluso da git. |
 
 ## Come funziona
