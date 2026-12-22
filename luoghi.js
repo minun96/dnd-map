@@ -60,9 +60,13 @@ const LUOGHI = {
       </ul>
     `,
   },
+  // Nessuna icona: un solo tratto delle secche tra Malosse e La Torre
+  "costole-perdute": {
+    descrizione: `<p>Un tratto di secche a ovest di Malosse, sulla via di La Torre. Con il mare basso affiorano gli scafi delle navi che ci sono finite sopra: da lontano sembrano costole.</p>`,
+  },
   // Nessuna icona: si apre cliccando il cartiglio. Porta alla mappa delle due isole
   "gemelle": {
-    descrizione: `<p>Due isole vicine, a un giorno di navigazione oltre il Brugo.</p><p><a href="gemelle/index.html">Apri la mappa delle Gemelle</a></p>`,
+    descrizione: `<p>Due isole vicine, <b>la Quieta</b> e <b>l'Inquieta</b>, a un giorno di navigazione oltre il Brugo.</p><p><a href="gemelle/index.html">Apri la mappa delle Gemelle</a></p>`,
   },
   // Nessuna icona: si apre cliccando il cartiglio sulla mappa (o dall'elenco)
   "terre-impero": {
